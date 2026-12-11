@@ -30,7 +30,7 @@ const circDist = (a, b) => {
  *  'top'   – lægges halvtransparent ovenpå det, der er tilbage (ikke på minusdelen, ikke udenfor)
  *  'auto'  – frit værksted: tom plads -> bund, over brikker -> ovenpå
  */
-export function computePlacement(pieces, den, u, mode = "auto") {
+export function computePlacement(pieces, den, u, mode = "auto", opts = {}) {
   const size = UNITS / den;
   const occ = {
     base: new Array(UNITS).fill(false),
@@ -73,12 +73,17 @@ export function computePlacement(pieces, den, u, mode = "auto") {
   if (mode === "minus") return best("minus", allCands, inMinus);
   if (mode === "top") return best("top", allCands, inTop);
 
-  // auto (frit værksted)
+  // auto (fri lægning): tom plads -> bund, over brikker -> ovenpå.
+  // I minusstykker bliver brikker ovenpå til "minus", indtil minusbrøken er lagt (opts.minusOpen).
   if (!occ.base[Math.floor(mod(u))]) {
     const r = best("base", baseCands, freeBase, size / 2 + 15);
     if (r) return r;
   }
   if (base.length === 0) return null;
+  if (opts.minusOpen) {
+    const r = best("minus", allCands, (x) => !occ.minus[x] && !occ.top[x], size / 2 + 20);
+    if (r) return r;
+  }
   return best("top", allCands, (x) => !occ.top[x], size / 2 + 20);
 }
 

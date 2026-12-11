@@ -110,7 +110,7 @@ function arithTask(cat, phase, i) {
     }
     else {
       dens = shuffle(pick(CIRCLE_TRIPLES));
-      ops = cat === "plus" ? ["+", "+"] : ["-", "+"];
+      ops = cat === "plus" ? ["+", "+"] : ["-", "-"];
       extra = (fr) => fr.filter((f) => f.n > 1).length >= 1;
     }
   } else {
@@ -139,18 +139,15 @@ function arithTask(cat, phase, i) {
       ? `Læg den første brøk. Læg minusbrøken ovenpå, så den bliver trukket fra. Læg ${delNavn(fixedDen)} på resten, og se hvad minusstykket giver.`
       : "Læg den første brøk. Læg minusbrøken ovenpå, så den bliver trukket fra. Find selv en slags brikker, der passer på resten, og se hvad minusstykket giver.";
 
-  // Trin i cirklen
-  const steps = [{ kind: "base", parts: ["Læg ", fr[0]], target: fr[0] }];
+  // Hvad der skal ligge i cirklen (bruges til beskeder ved mærkelig lægning)
+  let baseSum = fr[0];
+  let minusSum = null;
+  const baseParts = [fr[0]];
   for (let k = 1; k < fr.length; k++) {
-    if (ops[k - 1] === "+") steps.push({ kind: "base", parts: ["Læg ", fr[k], " ved siden af"], target: fr[k] });
-    else steps.push({ kind: "minus", parts: ["Læg ", fr[k], " ovenpå – den trækkes fra"], target: fr[k] });
+    if (ops[k - 1] === "+") { baseSum = add(baseSum, fr[k]); baseParts.push(" + ", fr[k]); }
+    else minusSum = minusSum ? add(minusSum, fr[k]) : fr[k];
   }
-  const restWord = hasMinus ? " på resten" : " ovenpå";
-  steps.push({
-    kind: "top",
-    parts: fixedDen ? ["Læg ", delNavn(fixedDen), restWord] : ["Find brikker, der passer", restWord],
-    target: null,
-  });
+  const circle = { kind: hasMinus ? "minus" : "plus", base: baseSum, baseParts, minus: minusSum, overDens: fixedDen ? [fixedDen] : null };
 
   const naiveN = cat === "plus" ? fr.reduce((s, f) => s + f.n, 0) : fr[0].n - fr[1].n;
   const naiveD = fr.reduce((s, f) => s + f.d, 0);
@@ -173,7 +170,7 @@ function arithTask(cat, phase, i) {
   };
 
   const sol = fixedDen ? { n: (res.n * fixedDen) / res.d, d: fixedDen } : res.n === res.d ? { n: L, d: L } : res;
-  return { prompt, tokens, check, solution: { a: sol }, steps };
+  return { prompt, tokens, check, solution: { a: sol }, circle };
 }
 
 // ---------- forlæng (altid til en kendt nævner) ----------
@@ -181,12 +178,7 @@ const EXTEND_TARGETS = { 2: [4, 6, 8, 10, 12], 3: [6, 12], 4: [8, 12], 5: [10], 
 const BIG_EXTEND = [[2, 8], [2, 10], [2, 12], [3, 12], [4, 12], [2, 6]];
 const CIRCLE_CHAINS_UP = [[2, 4, 8], [2, 4, 12], [2, 6, 12], [3, 6, 12]];
 
-const topStep = (d, clearPrev = false, prevD = null) => ({
-  kind: "top",
-  clearPrev,
-  parts: clearPrev ? ["Tag ", delNavn(prevD), " af, og læg ", delNavn(d), " ovenpå"] : ["Læg ", delNavn(d), " ovenpå"],
-  target: null,
-});
+const conv = (f, overDens) => ({ kind: "convert", base: f, baseParts: [f], minus: null, overDens });
 
 function extendSingle(f, L) {
   const k = L / f.d;
@@ -200,10 +192,11 @@ function extendSingle(f, L) {
   };
   return {
     prompt: `Forlæng brøken til ${delNavn(L)}. Læg brøken, og læg ${delNavn(L)} ovenpå.`,
+    paperPrompt: `Papir: Forlæng brøken til ${delNavn(L)}.`,
     tokens,
     check,
     solution: { a: { n: f.n * k, d: L } },
-    steps: [{ kind: "base", parts: ["Læg ", f], target: f }, topStep(L)],
+    circle: conv(f, [L]),
   };
 }
 
@@ -220,11 +213,12 @@ function extendChain(f, d1, d2) {
     return { ok: false, msg: "Den første er rigtig. Den anden er ikke helt rigtig endnu." };
   };
   return {
-    prompt: `Forlæng i to trin: først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
+    prompt: `Forlæng i to trin. Læg brøken, læg ${delNavn(d1)} ovenpå, tag dem af igen, og læg ${delNavn(d2)} ovenpå.`,
+    paperPrompt: `Papir: Forlæng i to trin – først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
     tokens,
     check,
     solution: { a: { n: (f.n * d1) / f.d, d: d1 }, b: { n: (f.n * d2) / f.d, d: d2 } },
-    steps: [{ kind: "base", parts: ["Læg ", f], target: f }, topStep(d1), topStep(d2, true, d1)],
+    circle: conv(f, [d1, d2]),
   };
 }
 
@@ -269,10 +263,11 @@ function shrinkGiven(base, k) {
   };
   return {
     prompt: `Forkort brøken til ${delNavn(base.d)}. Læg brøken, og læg ${delNavn(base.d)} ovenpå.`,
+    paperPrompt: `Papir: Forkort brøken til ${delNavn(base.d)}.`,
     tokens,
     check,
     solution: { a: base },
-    steps: [{ kind: "base", parts: ["Læg ", big], target: big }, topStep(base.d)],
+    circle: conv(big, [base.d]),
   };
 }
 
@@ -291,11 +286,12 @@ function shrinkChain(base, d1, L) {
     return { ok: false, msg: "Den første er rigtig. Den anden er ikke helt rigtig endnu." };
   };
   return {
-    prompt: `Forkort i to trin: først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
+    prompt: `Forkort i to trin. Læg brøken, læg ${delNavn(d1)} ovenpå, tag dem af igen, og læg ${delNavn(d2)} ovenpå.`,
+    paperPrompt: `Papir: Forkort i to trin – først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
     tokens,
     check,
     solution: { a: { n: (base.n * d1) / d2, d: d1 }, b: base },
-    steps: [{ kind: "base", parts: ["Læg ", big], target: big }, topStep(d1), topStep(d2, true, d1)],
+    circle: conv(big, [d1, d2]),
   };
 }
 
@@ -370,7 +366,8 @@ export function generateSet(cat) {
         task = cand;
         if (!seen.has(key)) { seen.add(key); break; }
       }
-      out.push({ ...task, phase, paper: phase === 4, nr: out.length + 1 });
+      const paper = phase === 4;
+      out.push({ ...task, prompt: paper && task.paperPrompt ? task.paperPrompt : task.prompt, phase, paper, nr: out.length + 1 });
     }
   }
   return out;

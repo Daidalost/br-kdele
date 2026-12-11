@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { PIECES, PIECE, UNITS, computePlacement, shade } from "./pieces.js";
+import { delNavn } from "./fractions.js";
 
 const VB = 360;
 const C = VB / 2;
@@ -173,27 +174,73 @@ const InlineFrac = ({ n, d }) => (
 const renderParts = (parts) =>
   parts.map((p, i) => (typeof p === "object" ? <InlineFrac key={i} n={p.n} d={p.d} /> : <Fragment key={i}>{p}</Fragment>));
 
+
+/* ---------- beskeder ved mærkelig lægning ---------- */
+const cells = (p) => Array.from({ length: UNITS / p.den }, (_, i) => (p.start + i) % UNITS);
+const occOf = (list) => {
+  const o = new Array(UNITS).fill(false);
+  list.forEach((p) => cells(p).forEach((c) => (o[c] = true)));
+  return o;
+};
+
+function warnFor(p, all, ctx) {
+  if (!ctx) return null;
+  const base = all.filter((x) => x.layer === "base");
+  const minus = all.filter((x) => x.layer === "minus");
+  const top = all.filter((x) => x.layer === "top");
+  const B = units(base);
+  const M = units(minus);
+  const bT = fracUnits(ctx.base);
+  const oB = occOf(base);
+  const oM = occOf(minus);
+  const mine = cells(p);
+
+  if (p.layer === "base") {
+    if (B > bT) return ["Der skal kun ligge ", ...ctx.baseParts, " i bunden – nu er der for meget."];
+    return null;
+  }
+  if (p.layer === "minus") {
+    if (mine.some((c) => !oB[c])) return ["Minusbrøken skal ligge oven på den første brøk – ikke udenfor."];
+    if (B < bT) return ["Læg først hele ", ...ctx.baseParts, ", og læg så minusbrøken ovenpå."];
+    if (M > fracUnits(ctx.minus)) return ["Der skal kun trækkes ", ctx.minus, " fra."];
+    return null;
+  }
+  // brik ovenpå
+  if (mine.some((c) => !oB[c])) return ["Brikkerne ovenpå skal ligge inden for brikkerne i bunden – den her stikker udenfor."];
+  if (ctx.kind === "plus" && B < bT)
+    return ["Plusbrøken skal ligge ved siden af – ikke ovenpå. Læg først ", ...ctx.baseParts, " ved siden af hinanden."];
+  if (ctx.kind !== "plus" && B < bT) return ["Læg først hele ", ...ctx.baseParts, ", og læg så brikkerne ovenpå."];
+  if (mine.some((c) => oM[c])) return ["Den del er trukket fra. Læg brikkerne på det, der er tilbage."];
+  if (ctx.overDens && !ctx.overDens.includes(p.den))
+    return ctx.overDens.length === 1
+      ? [`Opgaven siger, at du skal lægge ${delNavn(ctx.overDens[0])} ovenpå.`]
+      : [`Opgaven siger, at du skal lægge ${delNavn(ctx.overDens[0])} og bagefter ${delNavn(ctx.overDens[1])} ovenpå.`];
+  if (new Set(top.map((x) => x.den)).size > 1)
+    return ctx.overDens && ctx.overDens.length > 1
+      ? [`Tag ${delNavn(ctx.overDens[0])} af, før du lægger ${delNavn(ctx.overDens[1])} på.`]
+      : ["Brug kun én slags brikker ovenpå ad gangen."];
+  return null;
+}
+
 let idCounter = 1;
 
 /* ---------- selve cirklen ---------- */
-export default function Circle({ steps = null }) {
+export default function Circle({ ctx = null }) {
   const [pieces, setPieces] = useState([]);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [note, setNote] = useState(null);
+  const [toast, setToast] = useState(null);
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
+  const piecesRef = useRef(pieces);
+  piecesRef.current = pieces;
 
-  const step = steps ? steps[stepIdx] : null;
-  const mode = step ? step.kind : "auto";
+  const minusOpenFor = (list) => !!ctx?.minus && units(list.filter((p) => p.layer === "minus")) < fracUnits(ctx.minus);
 
-  // Brikker, der er "taget af" i et senere trin, skjules
-  const hidden = (p) => steps && p.layer === "top" && steps.some((s, i) => i > p.step && i <= stepIdx && s.clearPrev);
-  const visible = pieces.filter((p) => !hidden(p));
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
-  const ctxRef = useRef({ mode, stepIdx });
-  ctxRef.current = { mode, stepIdx };
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const geom = () => {
     const rect = svgRef.current.getBoundingClientRect();
@@ -201,7 +248,7 @@ export default function Circle({ steps = null }) {
     return { scale, cx: rect.left + C * scale, cy: rect.top + C * scale };
   };
 
-  const placementAt = (den, x, y, list = visibleRef.current) => {
+  const placementAt = (den, x, y, list = piecesRef.current) => {
     if (!svgRef.current) return null;
     const { scale, cx, cy } = geom();
     const dx = (x - cx) / scale;
@@ -209,7 +256,7 @@ export default function Circle({ steps = null }) {
     if (Math.hypot(dx, dy) > R * 1.15) return null;
     const ang = Math.atan2(dx, -dy);
     const u = ((((ang / (2 * Math.PI)) * UNITS) % UNITS) + UNITS) % UNITS;
-    return computePlacement(list, den, u, ctxRef.current.mode);
+    return computePlacement(list, den, u, "auto", { minusOpen: minusOpenFor(list) });
   };
 
   // På touch løftes brikken lidt over fingeren, så den kan ses
@@ -222,7 +269,6 @@ export default function Circle({ steps = null }) {
 
   const begin = (den, e, list) => {
     e.preventDefault();
-    setNote(null);
     const d = makeDrag({ den, touch: e.pointerType === "touch" }, e, list);
     dragRef.current = d;
     setDrag(d);
@@ -231,8 +277,9 @@ export default function Circle({ steps = null }) {
   const fromCircle = (piece) => (e) => {
     e.stopPropagation();
     const rest = pieces.filter((p) => p.id !== piece.id);
+    piecesRef.current = rest;
     setPieces(rest);
-    begin(piece.den, e, rest.filter((p) => !hidden(p)));
+    begin(piece.den, e, rest);
   };
 
   const active = !!drag;
@@ -251,11 +298,13 @@ export default function Circle({ steps = null }) {
       setDrag(null);
       if (!cur) return;
       const pl = makeDrag(cur, e).placement;
-      if (pl)
-        setPieces((p) => [
-          ...p,
-          { id: idCounter++, den: cur.den, start: pl.start, layer: pl.layer, step: ctxRef.current.stepIdx },
-        ]);
+      if (!pl) return;
+      const piece = { id: idCounter++, den: cur.den, start: pl.start, layer: pl.layer };
+      const next = [...piecesRef.current, piece];
+      piecesRef.current = next;
+      setPieces(next);
+      const w = warnFor(piece, next, ctx);
+      setToast(w ? { parts: w, id: piece.id } : null);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -268,40 +317,14 @@ export default function Circle({ steps = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const movable = (p) => !steps || p.step === stepIdx;
-
-  // ---------- trin ----------
-  const nextStep = () => {
-    const mine = visible.filter((p) => p.step === stepIdx);
-    if (step.target) {
-      if (units(mine) !== fracUnits(step.target)) {
-        setNote({ bad: true, parts: ["Det, der ligger, er ikke ", step.target, " endnu."] });
-        return;
-      }
-    } else if (step.kind === "top") {
-      const rest = units(visible.filter((p) => p.layer === "base")) - units(visible.filter((p) => p.layer === "minus"));
-      if (units(mine) !== rest) {
-        setNote({ bad: true, parts: ["Læg brikker, så de dækker det hele."] });
-        return;
-      }
-    }
-    setNote(null);
-    setStepIdx(stepIdx + 1);
-  };
-  const prevStep = () => {
-    setPieces((p) => p.filter((x) => x.step !== stepIdx));
-    setStepIdx(Math.max(0, stepIdx - 1));
-    setNote(null);
-  };
   const reset = () => {
     setPieces([]);
-    setStepIdx(0);
-    setNote(null);
+    setToast(null);
   };
 
-  const base = visible.filter((p) => p.layer === "base");
-  const minus = visible.filter((p) => p.layer === "minus");
-  const top = visible.filter((p) => p.layer === "top");
+  const base = pieces.filter((p) => p.layer === "base");
+  const minus = pieces.filter((p) => p.layer === "minus");
+  const top = pieces.filter((p) => p.layer === "top");
   const underMinus = (p) => {
     const mid = (p.start + UNITS / p.den / 2) % UNITS;
     return minus.some((m) => (mid - m.start + UNITS) % UNITS < UNITS / m.den);
@@ -326,25 +349,10 @@ export default function Circle({ steps = null }) {
     );
   }
 
-  const isLast = steps && stepIdx === steps.length - 1;
-  const grab = (p) => ({
-    onPointerDown: movable(p) ? fromCircle(p) : undefined,
-    className: movable(p) ? "grab" : "locked",
-  });
+  const grab = (p) => ({ onPointerDown: fromCircle(p), className: "grab" });
 
   return (
     <div className="workspace">
-      {steps && (
-        <ol className="steps">
-          {steps.map((s, i) => (
-            <li key={i} className={i < stepIdx ? "done" : i === stepIdx ? "cur" : ""}>
-              <span className="step-n">{i < stepIdx ? "✓" : i + 1}</span>
-              <span className="step-t">{renderParts(s.parts)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-
       <div className="circle-wrap">
         <svg ref={svgRef} viewBox={`0 0 ${VB} ${VB}`} className="circle-svg">
           <circle cx={C} cy={C + 3} r={R + 12} fill="rgba(40,30,20,.10)" />
@@ -405,7 +413,13 @@ export default function Circle({ steps = null }) {
             </g>
           )}
         </svg>
-        {visible.length === 0 && !drag && <div className="circle-hint">Træk brikker herind</div>}
+        {pieces.length === 0 && !drag && <div className="circle-hint">Træk brikker herind</div>}
+        {toast && (
+          <div className="toast" key={toast.id} role="status" onClick={() => setToast(null)}>
+            <span className="toast-icon">!</span>
+            <span className="toast-text">{renderParts(toast.parts)}</span>
+          </div>
+        )}
       </div>
 
       <div className="tray">
@@ -423,34 +437,16 @@ export default function Circle({ steps = null }) {
       </div>
 
       <div className="workspace-foot">
-        {steps ? (
-          <>
-            <button className="btn ghost sm" onClick={prevStep} disabled={stepIdx === 0}>
-              ← Forrige trin
-            </button>
-            <button className="btn ghost sm" onClick={reset} disabled={!pieces.length && stepIdx === 0}>
-              Start forfra
-            </button>
-            <span className="spacer" />
-            {!isLast ? (
-              <button className="btn dark sm" onClick={nextStep}>
-                Næste trin →
-              </button>
-            ) : (
-              <span className="small-hint">Aflæs svaret, og skriv det i opgaven.</span>
-            )}
-          </>
-        ) : (
-          <>
-            <span className="small-hint">Træk en brik væk fra cirklen for at fjerne den.</span>
-            <span className="spacer" />
-            <button className="btn ghost sm" onClick={reset} disabled={!pieces.length}>
-              Ryd cirklen
-            </button>
-          </>
-        )}
+        <span className="small-hint">
+          {ctx?.minus
+            ? "Brikker ovenpå trækkes fra, indtil minusbrøken er lagt."
+            : "Træk en brik væk fra cirklen for at fjerne den."}
+        </span>
+        <span className="spacer" />
+        <button className="btn ghost sm" onClick={reset} disabled={!pieces.length}>
+          Ryd cirklen
+        </button>
       </div>
-      {note && <div className={`step-note ${note.bad ? "bad" : ""}`}>{renderParts(note.parts)}</div>}
       {ghost}
     </div>
   );

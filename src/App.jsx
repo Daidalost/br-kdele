@@ -262,7 +262,7 @@ function Quiz({ cat, onHome }) {
           </section>
         ) : (
           <section className="card circle-card">
-            <Circle key={tasks.length + "-" + idx + "-" + task.prompt} steps={task.steps} />
+            <Circle key={tasks.length + "-" + idx + "-" + task.prompt} ctx={task.circle} />
           </section>
         )}
       </div>

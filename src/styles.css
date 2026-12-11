@@ -236,3 +236,21 @@ button { font-family: inherit; color: inherit; }
 .ps-dots .dot { width: 12px; height: 12px; border-radius: 50%; background: #dcd6cc; }
 .ps-dots .dot.ok { background: var(--ok); }
 .ps-dots .dot.miss { background: #d9a397; }
+
+/* ---------- besked ved mærkelig lægning ---------- */
+.toast {
+  position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+  width: min(92%, 400px); display: flex; gap: 10px; align-items: flex-start;
+  background: #fffdf8; border: 1px solid #e8d3a8; border-left: 4px solid #d69a1c;
+  border-radius: 10px; padding: 10px 14px; z-index: 5; cursor: pointer;
+  box-shadow: 0 10px 28px rgba(40, 30, 20, 0.18);
+  font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--ink);
+  animation: toast-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+.toast-icon {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; background: #d69a1c; color: #fff;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; margin-top: 1px;
+}
+.toast-text { display: inline; }
+.toast-text .ifrac { vertical-align: middle; }

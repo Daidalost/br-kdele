@@ -4,12 +4,16 @@ Interaktiv brøkcirkel til 6. klasse, bygget over det fysiske brøkcirkel-sæt (
 
 ## Cirklen
 - Brikkerne ligner akryl (tykkelse, glans, skygge), løftes når man trækker dem og snapper på plads.
-- I opgaverne lægges brikkerne **trin for trin** (trinviser over cirklen, "Næste trin" tjekker at det lagte passer):
-  - **Plus:** læg 1. brøk → læg 2. brøk *ved siden af* (kan ikke lægges ovenpå) → læg fællesnævner-brikker ovenpå (halvtransparente).
-  - **Minus:** læg 1. brøk → læg minusbrøken *ovenpå* (kun inden for den første brøk) – den del bliver skraveret/"fjernet" → læg fællesnævner-brikker på resten.
-  - **Forlæng/forkort:** læg brøken → læg brikkerne med den kendte nævner ovenpå (to-trins-opgaver: de første tages af igen).
-- Kun brikkerne i det aktuelle trin kan flyttes. "Forrige trin" og "Start forfra" findes under cirklen.
-- Frit værksted: frit lag – tom plads → bund, oven på brikker → halvtransparent.
+- Fri lægning: tom plads → bunden (op ad de andre brikker), oven på brikker → halvtransparent lag.
+- I minusstykker bliver brikker, der lægges ovenpå, skraverede ("trukket fra"), indtil minusbrøken er lagt. Derefter bliver de halvtransparente.
+- Lægger eleven brikkerne mærkeligt, bliver brikken liggende, og en besked popper op, fx:
+  - plusbrøken lagt oven på den første brøk i stedet for ved siden af
+  - brikker ovenpå, der stikker uden for grundbrikkerne
+  - for meget i bunden
+  - minusbrøken lagt før hele den første brøk, eller for meget trukket fra
+  - brikker lagt på den del, der er trukket fra
+  - forkert slags brikker ovenpå (når nævneren er givet) eller flere slags på én gang
+- "Ryd cirklen" tømmer cirklen. Den ryddes også ved ny opgave.
 
 ## Opgaver
 Fire kategorier, 20 tilfældigt genererede opgaver i hver.
