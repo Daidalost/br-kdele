@@ -16,26 +16,34 @@ Interaktiv brøkcirkel til 6. klasse, bygget over det fysiske brøkcirkel-sæt (
 - "Ryd cirklen" tømmer cirklen. Den ryddes også ved ny opgave.
 
 ## Opgaver
-Fire kategorier, 20 tilfældigt genererede opgaver i hver.
+Fire kategorier. Klik på en kategori for at vælge en delsektion (5 opgaver), alle 20 opgaver eller udfordringen.
 
 **Forlæng og forkort** – altid til en kendt nævner:
-| Opgave | Del |
+| Del | Indhold |
 |---|---|
-| 1–5 | Tæller 1 (fx 1/3 → 12-dele) |
-| 6–10 | Tæller større end 1 (fx 5/6 → 12-dele) |
-| 11–15 | Større spring og to trin (fx 8/12 = □/6 = □/3) |
-| 16–20 | Papirmode – nævnere uden for sættet |
+| 1 | Tæller 1 (fx 1/3 → 12-dele) |
+| 2 | Tæller større end 1 (fx 5/6 → 12-dele) |
+| 3 | Større spring og to trin (fx 8/12 = □/6 = □/3) |
+| 4 | Papir – uden cirkel, men med nævnere fra brøkcirklen |
 
 **Plus og minus**:
-| Opgave | Del |
+| Del | Indhold |
 |---|---|
-| 1–5 | Fællesnævneren er givet |
-| 6–10 | Find selv fællesnævneren |
-| 11–15 | Sværere (bl.a. tre brøker) |
-| 16–20 | Papirmode |
+| 1 | Fællesnævneren er givet |
+| 2 | Find selv fællesnævneren |
+| 3 | Sværere (bl.a. tre brøker) |
+| 4 | Papir – uden cirkel, men med nævnere fra brøkcirklen |
+
+**Udfordring** (én pr. kategori): 5 svære papiropgaver med nævnere uden for brøkcirklen (fx 7, 9, 15, 24). Tæller ikke med i fremskridtet.
 
 - Plus/minus giver altid et resultat mellem 0 og 1. Alle lige store brøker godkendes som svar.
 - Efter 2 forkerte forsøg kan eleven få vist svaret.
+- Efter en runde kan hver delsektion tages igen med "Tag igen".
+
+## Fremskridt
+- Forsiden viser for hver kategori og delsektion det bedste resultat (grøn = rigtig i første forsøg, rød = forkert).
+- Et resultat gemmes kun, hvis det er bedre end det tidligere (flere rigtige, eller lige mange rigtige og flere opgaver lavet).
+- Fremskridtet gemmes i browseren på den enkelte enhed (localStorage). "Nulstil fremskridt" findes på kategorisiden.
 
 ## Udvikling
 ```

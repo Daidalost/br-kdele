@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Circle, { HeroCircle, GlobalDefs } from "./Circle.jsx";
-import { CATEGORIES, generateSet } from "./tasks.js";
+import { CATEGORIES, generateSet, UDFORDRING, faseNavn } from "./tasks.js";
+import { loadProgress, recordBest, resetProgress } from "./progress.js";
+
+const PHASES = [1, 2, 3, 4];
+
+function BestDots({ best }) {
+  const correct = best?.correct ?? 0;
+  const answered = best?.answered ?? 0;
+  return (
+    <span className="best-dots" aria-label={`${correct} af 5 rigtige`}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span key={i} className={`bd ${i < correct ? "ok" : i < answered ? "miss" : ""}`} />
+      ))}
+    </span>
+  );
+}
 
 function Frac({ n, d, big }) {
   return (
@@ -43,7 +58,8 @@ function FracInput({ token, vals, setVals, onEnter, disabled, solution, autoFocu
   );
 }
 
-function Home({ onStart, onFree }) {
+function Home({ onCategory, onFree }) {
+  const progress = loadProgress();
   return (
     <div className="home">
       <header className="hero">
@@ -54,16 +70,31 @@ function Home({ onStart, onFree }) {
         </div>
       </header>
       <div className="tiles">
-        {Object.entries(CATEGORIES).map(([key, c]) => (
-          <button key={key} className="tile" style={{ "--c": c.farve }} onClick={() => onStart(key)}>
-            <span className="tile-top">
-              <span className="tile-name">{c.navn}</span>
-              <span className="tile-arrow">→</span>
-            </span>
-            <span className="tile-ex">{c.eksempel}</span>
-            <span className="tile-meta">20 opgaver · 4 dele</span>
-          </button>
-        ))}
+        {Object.entries(CATEGORIES).map(([key, c]) => {
+          const p = progress[key] || {};
+          const correct = PHASES.reduce((s, ph) => s + (p[ph]?.correct ?? 0), 0);
+          const answered = PHASES.reduce((s, ph) => s + (p[ph]?.answered ?? 0), 0);
+          return (
+            <button key={key} className="tile" style={{ "--c": c.farve }} onClick={() => onCategory(key)}>
+              <span className="tile-top">
+                <span className="tile-name">{c.navn}</span>
+                <span className="tile-arrow">→</span>
+              </span>
+              <span className="tile-ex">{c.eksempel}</span>
+              <span className="tile-progress">
+                {PHASES.map((ph) => (
+                  <span key={ph} className="tp-col" title={`Del ${ph}: ${c.faser[ph - 1]}`}>
+                    <span className="tp-label">{ph}</span>
+                    <BestDots best={p[ph]} />
+                  </span>
+                ))}
+              </span>
+              <span className="tile-meta">
+                {answered === 0 ? "Ikke startet" : `${answered} af 20 lavet · ${correct} rigtige`}
+              </span>
+            </button>
+          );
+        })}
       </div>
       <button className="free-link" onClick={onFree}>
         <span>Frit værksted</span>
@@ -74,29 +105,85 @@ function Home({ onStart, onFree }) {
   );
 }
 
+function Category({ cat, onStart, onHome }) {
+  const c = CATEGORIES[cat];
+  const [progress, setProgress] = useState(() => loadProgress()[cat] || {});
+  const reset = () => {
+    if (window.confirm(`Nulstil fremskridtet i ${c.navn}?`)) {
+      resetProgress(cat);
+      setProgress({});
+    }
+  };
+  return (
+    <div className="page narrow">
+      <TopBar onBack={onHome} backLabel="Forside" />
+      <header className="cat-head" style={{ "--c": c.farve }}>
+        <h2>{c.navn}</h2>
+        <p>{c.eksempel}</p>
+      </header>
+      <div className="sections">
+        {PHASES.map((ph) => {
+          const best = progress[ph];
+          return (
+            <button key={ph} className="section-btn" style={{ "--c": c.farve }} onClick={() => onStart([ph])}>
+              <span className="sec-n">{ph}</span>
+              <span className="sec-text">
+                <span className="sec-name">{c.faser[ph - 1]}</span>
+                <span className="sec-desc">{c.beskrivelser[ph - 1]}</span>
+              </span>
+              <span className="sec-best">
+                <BestDots best={best} />
+                <span className="sec-score">{best ? `${best.correct}/5` : "–"}</span>
+              </span>
+              <span className="tile-arrow">→</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="cat-actions">
+        <button className="btn dark" onClick={() => onStart(PHASES)}>
+          Alle 20 opgaver
+        </button>
+        <span className="spacer" />
+        <button className="link-btn" onClick={reset}>
+          Nulstil fremskridt
+        </button>
+      </div>
+      <button className="challenge" onClick={() => onStart([UDFORDRING])}>
+        <span className="ch-tag">Udfordring</span>
+        <span className="ch-name">5 svære papiropgaver</span>
+        <span className="ch-desc">Nævnere, der ikke findes i brøkcirklen – fx 7-dele, 9-dele og 24-dele. Tæller ikke med i fremskridtet.</span>
+        <span className="tile-arrow">→</span>
+      </button>
+    </div>
+  );
+}
+
 function Progress({ tasks, idx, results, color }) {
+  const groups = [];
+  tasks.forEach((t, i) => {
+    if (!groups.length || groups[groups.length - 1].phase !== t.phase) groups.push({ phase: t.phase, idx: [] });
+    groups[groups.length - 1].idx.push(i);
+  });
   return (
     <div className="progress" style={{ "--c": color }}>
-      {[0, 1, 2, 3].map((g) => (
-        <div key={g} className="seg-group">
-          {tasks.slice(g * 5, g * 5 + 5).map((_, k) => {
-            const i = g * 5 + k;
-            return (
-              <span
-                key={i}
-                className={`seg ${i === idx ? "cur" : ""} ${results[i] === true ? "ok" : results[i] === false ? "miss" : ""}`}
-              />
-            );
-          })}
+      {groups.map((g) => (
+        <div key={g.phase} className="seg-group">
+          {g.idx.map((i) => (
+            <span
+              key={i}
+              className={`seg ${i === idx ? "cur" : ""} ${results[i] === true ? "ok" : results[i] === false ? "miss" : ""}`}
+            />
+          ))}
         </div>
       ))}
     </div>
   );
 }
 
-function Quiz({ cat, onHome }) {
+function Quiz({ cat, phases, onBack, onStart }) {
   const c = CATEGORIES[cat];
-  const [tasks, setTasks] = useState(() => generateSet(cat));
+  const [tasks, setTasks] = useState(() => generateSet(cat, phases));
   const [idx, setIdx] = useState(0);
   const [results, setResults] = useState([]);
   const [vals, setVals] = useState({});
@@ -105,6 +192,18 @@ function Quiz({ cat, onHome }) {
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState(false);
   const fineCursor = useMemo(() => window.matchMedia?.("(pointer: fine)").matches, []);
+
+  // gem bedste resultat pr. delsektion løbende (udfordringen tæller ikke med)
+  useEffect(() => {
+    phases
+      .filter((ph) => ph !== UDFORDRING)
+      .forEach((ph) => {
+        const ids = tasks.map((t, i) => (t.phase === ph ? i : -1)).filter((i) => i >= 0);
+        const answered = ids.filter((i) => results[i] !== undefined).length;
+        const correct = ids.filter((i) => results[i] === true).length;
+        if (answered > 0) recordBest(cat, ph, answered, correct);
+      });
+  }, [results]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const task = tasks[idx];
   const finished = status === "right" || status === "shown";
@@ -152,7 +251,7 @@ function Quiz({ cat, onHome }) {
   };
 
   const restart = () => {
-    setTasks(generateSet(cat));
+    setTasks(generateSet(cat, phases));
     setIdx(0);
     setResults([]);
     setVals({});
@@ -171,44 +270,50 @@ function Quiz({ cat, onHome }) {
     const score = results.filter((r) => r === true).length;
     return (
       <div className="page">
-        <TopBar c={c} onHome={onHome} />
+        <TopBar onBack={onBack} backLabel={c.navn} />
         <div className="card done-card">
           <h2>Færdig</h2>
           <p className="score">
-            <strong>{score}</strong> af 20 rigtige i første forsøg
+            <strong>{score}</strong> af {tasks.length} rigtige i første forsøg
           </p>
           <div className="phase-scores">
-            {c.faser.map((f, p) => (
-              <div key={p} className="phase-score">
-                <span className="ps-name">Del {p + 1}: {f}</span>
-                <span className="ps-dots">
-                  {results.slice(p * 5, p * 5 + 5).map((r, i) => (
-                    <span key={i} className={`dot ${r ? "ok" : "miss"}`} />
-                  ))}
-                </span>
-              </div>
-            ))}
+            {phases.map((ph) => {
+              const ids = tasks.map((t, i) => (t.phase === ph ? i : -1)).filter((i) => i >= 0);
+              return (
+                <div key={ph} className="phase-score">
+                  <span className="ps-name">{ph === UDFORDRING ? "Udfordring" : `Del ${ph}: ${c.faser[ph - 1]}`}</span>
+                  <span className="ps-dots">
+                    {ids.map((i) => (
+                      <span key={i} className={`dot ${results[i] ? "ok" : "miss"}`} />
+                    ))}
+                  </span>
+                  <button className="btn ghost sm" onClick={() => onStart([ph])}>
+                    Tag igen
+                  </button>
+                </div>
+              );
+            })}
           </div>
           <div className="row">
             <button className="btn dark" onClick={restart}>Nye opgaver</button>
-            <button className="btn ghost" onClick={onHome}>Til forsiden</button>
+            <button className="btn ghost" onClick={onBack}>Til {c.navn.toLowerCase()}</button>
           </div>
         </div>
       </div>
     );
   }
 
-  const phaseIdx = task.phase - 1;
+  const challenge = task.phase === UDFORDRING;
   return (
     <div className="page">
-      <TopBar c={c} onHome={onHome}>
+      <TopBar onBack={onBack} backLabel={c.navn}>
         <Progress tasks={tasks} idx={idx} results={results} color={c.farve} />
       </TopBar>
       <div className={`quiz ${task.paper ? "paper" : ""}`}>
         <section className="card task-card" style={{ "--c": c.farve }}>
           <div className="task-head">
-            <span className="phase-badge">Del {task.phase} · {c.faser[phaseIdx]}</span>
-            <span className="task-nr">Opgave {idx + 1} af 20</span>
+            <span className="phase-badge">{challenge ? "Udfordring · svære nævnere" : `Del ${task.phase} · ${faseNavn(c, task.phase)}`}</span>
+            <span className="task-nr">Opgave {idx + 1} af {tasks.length}</span>
           </div>
           <p className="prompt">{task.prompt}</p>
           <div className="expr" key={idx}>
@@ -255,9 +360,13 @@ function Quiz({ cat, onHome }) {
         {task.paper ? (
           <section className="card paper-card">
             <div className="paper-sheet">
-              <span className="paper-tag">Papirmode</span>
-              <h3>Cirklen er lagt væk</h3>
-              <p>Regn opgaven med blyant og papir, og skriv dit svar i felterne.</p>
+              <span className="paper-tag">{challenge ? "Udfordring" : "Papirmode"}</span>
+              <h3>{challenge ? "Nævnere uden for brøkcirklen" : "Cirklen er lagt væk"}</h3>
+              <p>
+                {challenge
+                  ? "Her findes brikkerne ikke. Regn med blyant og papir, og skriv dit svar i felterne."
+                  : "Forestil dig brøkcirklen, og regn opgaven med blyant og papir. Skriv dit svar i felterne."}
+              </p>
             </div>
           </section>
         ) : (
@@ -270,10 +379,10 @@ function Quiz({ cat, onHome }) {
   );
 }
 
-function TopBar({ c, onHome, children }) {
+function TopBar({ onBack, backLabel = "Forside", c, children }) {
   return (
     <div className="topbar">
-      <button className="btn ghost back" onClick={onHome}>← Forside</button>
+      <button className="btn ghost back" onClick={onBack}>← {backLabel}</button>
       {c && (
         <span className="cat-title" style={{ "--c": c.farve }}>
           {c.navn}
@@ -287,7 +396,7 @@ function TopBar({ c, onHome, children }) {
 function Free({ onHome }) {
   return (
     <div className="page">
-      <TopBar c={{ navn: "Frit værksted", farve: "#1f5fd6" }} onHome={onHome} />
+      <TopBar onBack={onHome} c={{ navn: "Frit værksted", farve: "#1f5fd6" }} />
       <section className="card circle-card free-card">
         <Circle />
       </section>
@@ -298,10 +407,25 @@ function Free({ onHome }) {
 export default function App() {
   const [screen, setScreen] = useState({ name: "home" });
   const home = () => setScreen({ name: "home" });
+  const toCat = (cat) => setScreen({ name: "cat", cat });
+  const start = (cat) => (phases) => setScreen({ name: "quiz", cat, phases, t: Date.now() });
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen]);
   let view;
-  if (screen.name === "quiz") view = <Quiz key={screen.cat + screen.t} cat={screen.cat} onHome={home} />;
+  if (screen.name === "quiz")
+    view = (
+      <Quiz
+        key={screen.cat + screen.t}
+        cat={screen.cat}
+        phases={screen.phases}
+        onBack={() => toCat(screen.cat)}
+        onStart={start(screen.cat)}
+      />
+    );
+  else if (screen.name === "cat") view = <Category cat={screen.cat} onStart={start(screen.cat)} onHome={home} />;
   else if (screen.name === "free") view = <Free onHome={home} />;
-  else view = <Home onStart={(cat) => setScreen({ name: "quiz", cat, t: Date.now() })} onFree={() => setScreen({ name: "free" })} />;
+  else view = <Home onCategory={toCat} onFree={() => setScreen({ name: "free" })} />;
   return (
     <>
       <GlobalDefs />

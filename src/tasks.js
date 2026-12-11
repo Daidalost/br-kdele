@@ -326,48 +326,63 @@ export const CATEGORIES = {
     navn: "Forlæng",
     farve: "#2e7d4f",
     eksempel: "1/3 = 4/12",
-    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – uden cirkel"],
+    beskrivelser: ["Fx 1/3 til 12-dele", "Fx 5/6 til 12-dele", "Større spring og forlængelse i to trin", "Uden cirkel – nævnere fra brøkcirklen"],
+    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – forestil dig cirklen"],
     gen: extendTask,
   },
   forkort: {
     navn: "Forkort",
     farve: "#5b3f9c",
     eksempel: "8/12 = 2/3",
-    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – uden cirkel"],
+    beskrivelser: ["Fx 4/12 til 3-dele", "Fx 8/12 til 3-dele", "Større spring og forkortelse i to trin", "Uden cirkel – nævnere fra brøkcirklen"],
+    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – forestil dig cirklen"],
     gen: shrinkTask,
   },
   plus: {
     navn: "Plus",
     farve: "#c4621c",
     eksempel: "1/3 + 1/4",
-    faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – uden cirkel"],
+    beskrivelser: ["Fx 1/3 + 1/4 med 12-dele", "Ingen hjælp til nævneren", "Sværere stykker – også med tre brøker", "Uden cirkel – nævnere fra brøkcirklen"],
+    faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – forestil dig cirklen"],
     gen: (phase, i) => arithTask("plus", phase, i),
   },
   minus: {
     navn: "Minus",
     farve: "#b23a30",
     eksempel: "3/4 − 1/3",
-    faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – uden cirkel"],
+    beskrivelser: ["Fx 3/4 − 1/3 med 12-dele", "Ingen hjælp til nævneren", "Sværere stykker – også med tre brøker", "Uden cirkel – nævnere fra brøkcirklen"],
+    faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – forestil dig cirklen"],
     gen: (phase, i) => arithTask("minus", phase, i),
   },
 };
 
-export function generateSet(cat) {
+export const UDFORDRING = 5; // særskilt udfordring: den svære papirmode (nævnere uden for brøkcirklen)
+export const faseNavn = (c, phase) => (phase === UDFORDRING ? "Udfordring – svære nævnere" : c.faser[phase - 1]);
+
+// Del 4 (papir, middel): samme slags opgaver som del 2-3, men uden cirkel.
+// Udfordringen (fase 5) bruger generatorens svære papiropgaver.
+const PAPIR_MIDDEL = "Papir: Forestil dig brøkcirklen, og regn med blyant og papir.";
+
+export function generateSet(cat, phases = [1, 2, 3, 4]) {
   const c = CATEGORIES[cat];
+  const raw = (phase, i) => (phase === 4 ? c.gen(i < 2 ? 2 : 3, i) : phase === UDFORDRING ? c.gen(4, i) : c.gen(phase, i));
   const out = [];
   const seen = new Set();
-  for (let phase = 1; phase <= 4; phase++) {
+  for (const phase of phases) {
     for (let i = 0; i < 5; i++) {
       let task = null;
       for (let t = 0; t < 40; t++) {
-        const cand = c.gen(phase, i);
+        const cand = raw(phase, i);
         if (!cand) continue;
         const key = JSON.stringify(cand.tokens);
         task = cand;
         if (!seen.has(key)) { seen.add(key); break; }
       }
-      const paper = phase === 4;
-      out.push({ ...task, prompt: paper && task.paperPrompt ? task.paperPrompt : task.prompt, phase, paper, nr: out.length + 1 });
+      const paper = phase >= 4;
+      let prompt = task.prompt;
+      if (phase === 4) prompt = task.paperPrompt ? task.paperPrompt.replace("Papir: ", "Papir: Forestil dig brøkcirklen. ") : PAPIR_MIDDEL;
+      if (phase === UDFORDRING) prompt = task.paperPrompt || task.prompt;
+      out.push({ ...task, prompt, phase, paper, nr: out.length + 1 });
     }
   }
   return out;
