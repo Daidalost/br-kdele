@@ -5,7 +5,7 @@ export const PIECES = [
   { den: 1, color: "#1f5fd6", text: "#ffffff" },
   { den: 2, color: "#7a5b47", text: "#ffffff" },
   { den: 3, color: "#3b3c44", text: "#ffffff" },
-  { den: 4, color: "#f6c417", text: "#3a2c00" },
+  { den: 4, color: "#f2c118", text: "#ffffff" },
   { den: 5, color: "#1fa84a", text: "#ffffff" },
   { den: 6, color: "#f37a1f", text: "#ffffff" },
   { den: 8, color: "#e3262e", text: "#ffffff" },
@@ -23,29 +23,36 @@ const circDist = (a, b) => {
 
 /**
  * Finder hvor en brik skal "snappe" hen.
- * pieces: [{den, start, layer:'base'|'top'}], u: pointerens vinkel i enheder (0..120, 0 = kl. 12)
- * Ligger pointeren over en tom del af cirklen, lægges brikken i bundlaget (tæt op ad de andre).
- * Ligger pointeren over brikker, lægges den ovenpå i det halvtransparente lag.
+ * pieces: [{den, start, layer:'base'|'minus'|'top'}], u: pointerens vinkel i enheder (0..120, 0 = kl. 12)
+ * mode:
+ *  'base'  – lægges i bundlaget, op ad de andre brikker (aldrig ovenpå)
+ *  'minus' – lægges ovenpå bundlaget, men kun inden for det, der er lagt (trækkes fra)
+ *  'top'   – lægges halvtransparent ovenpå det, der er tilbage (ikke på minusdelen, ikke udenfor)
+ *  'auto'  – frit værksted: tom plads -> bund, over brikker -> ovenpå
  */
-export function computePlacement(pieces, den, u) {
+export function computePlacement(pieces, den, u, mode = "auto") {
   const size = UNITS / den;
-  const occ = { base: new Array(UNITS).fill(false), top: new Array(UNITS).fill(false) };
+  const occ = {
+    base: new Array(UNITS).fill(false),
+    minus: new Array(UNITS).fill(false),
+    top: new Array(UNITS).fill(false),
+  };
   pieces.forEach((p) => {
     const s = UNITS / p.den;
     for (let i = 0; i < s; i++) occ[p.layer][mod(p.start + i)] = true;
   });
-  const fits = (layer, start) => {
-    for (let i = 0; i < size; i++) if (occ[layer][mod(start + i)]) return false;
+  const fitsWith = (start, ok) => {
+    for (let i = 0; i < size; i++) if (!ok(mod(start + i))) return false;
     return true;
   };
-  const best = (layer, cands, maxD) => {
+  const best = (layer, cands, ok, maxD = Infinity) => {
     let b = null;
     const seen = new Set();
     for (const c0 of cands) {
       const c = mod(c0);
       if (seen.has(c)) continue;
       seen.add(c);
-      if (!fits(layer, c)) continue;
+      if (!fitsWith(c, ok)) continue;
       const d = circDist(c + size / 2, u);
       if (d <= maxD && (!b || d < b.d)) b = { start: c, layer, d };
     }
@@ -54,18 +61,32 @@ export function computePlacement(pieces, den, u) {
 
   const base = pieces.filter((p) => p.layer === "base");
   const multiples = Array.from({ length: den }, (_, k) => k * size);
-  const overBase = occ.base[Math.floor(mod(u))];
+  const bounds = pieces.flatMap((p) => [p.start, p.start + UNITS / p.den]);
+  const allCands = [...bounds, ...bounds.map((b) => b - size), ...multiples];
+  const baseCands = base.length ? base.flatMap((p) => [p.start + UNITS / p.den, p.start - size]) : multiples;
 
-  if (!overBase) {
-    const cands = base.length
-      ? base.flatMap((p) => [p.start + UNITS / p.den, p.start - size])
-      : multiples;
-    const r = best("base", cands, size / 2 + 15);
+  const freeBase = (x) => !occ.base[x];
+  const inMinus = (x) => occ.base[x] && !occ.minus[x];
+  const inTop = (x) => occ.base[x] && !occ.minus[x] && !occ.top[x];
+
+  if (mode === "base") return best("base", baseCands, freeBase);
+  if (mode === "minus") return best("minus", allCands, inMinus);
+  if (mode === "top") return best("top", allCands, inTop);
+
+  // auto (frit værksted)
+  if (!occ.base[Math.floor(mod(u))]) {
+    const r = best("base", baseCands, freeBase, size / 2 + 15);
     if (r) return r;
   }
   if (base.length === 0) return null;
+  return best("top", allCands, (x) => !occ.top[x], size / 2 + 20);
+}
 
-  const bounds = pieces.flatMap((p) => [p.start, p.start + UNITS / p.den]);
-  const cands = [...bounds, ...bounds.map((b) => b - size), ...multiples];
-  return best("top", cands, size / 2 + 20);
+// Gør en hex-farve lysere (amt > 0) eller mørkere (amt < 0)
+export function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = (c) => Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt);
+  r = f(r); g = f(g); b = f(b);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }

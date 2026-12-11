@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Circle, { HeroCircle } from "./Circle.jsx";
+import Circle, { HeroCircle, GlobalDefs } from "./Circle.jsx";
 import { CATEGORIES, generateSet } from "./tasks.js";
 
 function Frac({ n, d, big }) {
@@ -47,42 +47,48 @@ function Home({ onStart, onFree }) {
   return (
     <div className="home">
       <header className="hero">
-        <div className="hero-art">
-          <HeroCircle size={130} />
+        <HeroCircle size={112} />
+        <div>
+          <h1>Brøkcirklen</h1>
+          <p>Læg brikkerne, se brøkerne, og regn med dem.</p>
         </div>
-        <h1>Brøkcirklen</h1>
-        <p>Læg brikker, se brøkerne – og regn med dem.</p>
       </header>
       <div className="tiles">
         {Object.entries(CATEGORIES).map(([key, c]) => (
           <button key={key} className="tile" style={{ "--c": c.farve }} onClick={() => onStart(key)}>
-            <span className="tile-name">{c.navn}</span>
+            <span className="tile-top">
+              <span className="tile-name">{c.navn}</span>
+              <span className="tile-arrow">→</span>
+            </span>
             <span className="tile-ex">{c.eksempel}</span>
-            <span className="tile-meta">20 opgaver</span>
+            <span className="tile-meta">20 opgaver · 4 dele</span>
           </button>
         ))}
-        <button className="tile free" onClick={onFree}>
-          <span className="tile-name">Frit værksted</span>
-          <span className="tile-ex">Kun cirklen</span>
-          <span className="tile-meta">Leg og undersøg</span>
-        </button>
       </div>
+      <button className="free-link" onClick={onFree}>
+        <span>Frit værksted</span>
+        <span className="free-sub">Kun cirklen og brikkerne</span>
+        <span className="tile-arrow">→</span>
+      </button>
     </div>
   );
 }
 
 function Progress({ tasks, idx, results, color }) {
   return (
-    <div className="progress">
-      {tasks.map((t, i) => (
-        <span
-          key={i}
-          className={`dot ${i === idx ? "cur" : ""} ${results[i] === true ? "ok" : results[i] === false ? "miss" : ""} ${
-            i % 5 === 0 && i > 0 ? "gap" : ""
-          }`}
-          style={{ "--c": color }}
-          title={`Opgave ${i + 1}`}
-        />
+    <div className="progress" style={{ "--c": color }}>
+      {[0, 1, 2, 3].map((g) => (
+        <div key={g} className="seg-group">
+          {tasks.slice(g * 5, g * 5 + 5).map((_, k) => {
+            const i = g * 5 + k;
+            return (
+              <span
+                key={i}
+                className={`seg ${i === idx ? "cur" : ""} ${results[i] === true ? "ok" : results[i] === false ? "miss" : ""}`}
+              />
+            );
+          })}
+        </div>
       ))}
     </div>
   );
@@ -97,7 +103,6 @@ function Quiz({ cat, onHome }) {
   const [tries, setTries] = useState(0);
   const [status, setStatus] = useState("idle"); // idle | wrong | right | shown
   const [msg, setMsg] = useState("");
-  const [pieces, setPieces] = useState([]);
   const [done, setDone] = useState(false);
   const fineCursor = useMemo(() => window.matchMedia?.("(pointer: fine)").matches, []);
 
@@ -144,7 +149,6 @@ function Quiz({ cat, onHome }) {
     setTries(0);
     setStatus("idle");
     setMsg("");
-    setPieces([]);
   };
 
   const restart = () => {
@@ -155,7 +159,6 @@ function Quiz({ cat, onHome }) {
     setTries(0);
     setStatus("idle");
     setMsg("");
-    setPieces([]);
     setDone(false);
   };
 
@@ -170,7 +173,7 @@ function Quiz({ cat, onHome }) {
       <div className="page">
         <TopBar c={c} onHome={onHome} />
         <div className="card done-card">
-          <h2>Godt arbejde!</h2>
+          <h2>Færdig</h2>
           <p className="score">
             <strong>{score}</strong> af 20 rigtige i første forsøg
           </p>
@@ -187,7 +190,7 @@ function Quiz({ cat, onHome }) {
             ))}
           </div>
           <div className="row">
-            <button className="btn primary" onClick={restart}>Nye opgaver</button>
+            <button className="btn dark" onClick={restart}>Nye opgaver</button>
             <button className="btn ghost" onClick={onHome}>Til forsiden</button>
           </div>
         </div>
@@ -234,7 +237,7 @@ function Quiz({ cat, onHome }) {
 
           <div className="row">
             {!finished && (
-              <button className="btn primary" onClick={check} disabled={!allFilled}>
+              <button className="btn dark" onClick={check} disabled={!allFilled}>
                 Tjek svar
               </button>
             )}
@@ -242,7 +245,7 @@ function Quiz({ cat, onHome }) {
               <button className="btn ghost" onClick={show}>Vis svar</button>
             )}
             {finished && (
-              <button ref={nextBtn} className="btn primary" onClick={next}>
+              <button ref={nextBtn} className="btn dark" onClick={next}>
                 {idx === tasks.length - 1 ? "Se resultat" : "Næste opgave →"}
               </button>
             )}
@@ -252,14 +255,14 @@ function Quiz({ cat, onHome }) {
         {task.paper ? (
           <section className="card paper-card">
             <div className="paper-sheet">
-              <div className="pencil" aria-hidden>✏️</div>
-              <h3>Papirmode</h3>
-              <p>Cirklen holder pause. Regn opgaven med blyant og papir, og skriv dit svar.</p>
+              <span className="paper-tag">Papirmode</span>
+              <h3>Cirklen er lagt væk</h3>
+              <p>Regn opgaven med blyant og papir, og skriv dit svar i felterne.</p>
             </div>
           </section>
         ) : (
           <section className="card circle-card">
-            <Circle pieces={pieces} setPieces={setPieces} />
+            <Circle key={tasks.length + "-" + idx + "-" + task.prompt} steps={task.steps} />
           </section>
         )}
       </div>
@@ -282,12 +285,11 @@ function TopBar({ c, onHome, children }) {
 }
 
 function Free({ onHome }) {
-  const [pieces, setPieces] = useState([]);
   return (
     <div className="page">
       <TopBar c={{ navn: "Frit værksted", farve: "#1f5fd6" }} onHome={onHome} />
       <section className="card circle-card free-card">
-        <Circle pieces={pieces} setPieces={setPieces} />
+        <Circle />
       </section>
     </div>
   );
@@ -295,13 +297,15 @@ function Free({ onHome }) {
 
 export default function App() {
   const [screen, setScreen] = useState({ name: "home" });
-  if (screen.name === "quiz")
-    return <Quiz key={screen.cat + screen.t} cat={screen.cat} onHome={() => setScreen({ name: "home" })} />;
-  if (screen.name === "free") return <Free onHome={() => setScreen({ name: "home" })} />;
+  const home = () => setScreen({ name: "home" });
+  let view;
+  if (screen.name === "quiz") view = <Quiz key={screen.cat + screen.t} cat={screen.cat} onHome={home} />;
+  else if (screen.name === "free") view = <Free onHome={home} />;
+  else view = <Home onStart={(cat) => setScreen({ name: "quiz", cat, t: Date.now() })} onFree={() => setScreen({ name: "free" })} />;
   return (
-    <Home
-      onStart={(cat) => setScreen({ name: "quiz", cat, t: Date.now() })}
-      onFree={() => setScreen({ name: "free" })}
-    />
+    <>
+      <GlobalDefs />
+      {view}
+    </>
   );
 }

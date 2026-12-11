@@ -4,6 +4,7 @@
 // Del 3 (opg. 11-15): stigende sværhedsgrad
 // Del 4 (opg. 16-20): papirmode – cirklen kan ikke bruges
 import { gcd, lcmAll, reduce, add, sub, equal, isReduced, delNavn } from "./fractions.js";
+export { delNavn };
 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -126,12 +127,30 @@ function arithTask(cat, phase, i) {
   for (let k = 1; k < fr.length; k++) tokens.push(OP(ops[k - 1] === "+" ? "+" : "−"), F(fr[k]));
   tokens.push(EQ, IN("a", fixedDen ? { d: fixedDen } : {}));
 
+  const hasMinus = ops.includes("-");
   let prompt;
-  if (phase === 1)
-    prompt = `Brug ${delNavn(fixedDen)}. Læg brøkerne i cirklen og læg ${delNavn(fixedDen)} ovenpå.`;
-  else if (phase === 2) prompt = cat === "plus" ? "Læg sammen. Find selv en fællesnævner." : "Træk fra. Find selv en fællesnævner.";
-  else if (phase === 3) prompt = fr.length > 2 ? "Regn stykket ud. Der er tre brøker!" : "Regn stykket ud. Find selv fællesnævneren.";
-  else prompt = "Papir: Regn med blyant og papir og skriv dit svar.";
+  if (phase === 4) prompt = "Papir: Regn med blyant og papir, og skriv dit svar.";
+  else if (cat === "plus")
+    prompt = fixedDen
+      ? `Læg brøkdelene. Læg ${delNavn(fixedDen)} ovenpå, og se hvad plusstykket giver.`
+      : "Læg brøkdelene. Find selv en slags brikker, der passer ovenpå, og se hvad plusstykket giver.";
+  else
+    prompt = fixedDen
+      ? `Læg den første brøk. Læg minusbrøken ovenpå, så den bliver trukket fra. Læg ${delNavn(fixedDen)} på resten, og se hvad minusstykket giver.`
+      : "Læg den første brøk. Læg minusbrøken ovenpå, så den bliver trukket fra. Find selv en slags brikker, der passer på resten, og se hvad minusstykket giver.";
+
+  // Trin i cirklen
+  const steps = [{ kind: "base", parts: ["Læg ", fr[0]], target: fr[0] }];
+  for (let k = 1; k < fr.length; k++) {
+    if (ops[k - 1] === "+") steps.push({ kind: "base", parts: ["Læg ", fr[k], " ved siden af"], target: fr[k] });
+    else steps.push({ kind: "minus", parts: ["Læg ", fr[k], " ovenpå – den trækkes fra"], target: fr[k] });
+  }
+  const restWord = hasMinus ? " på resten" : " ovenpå";
+  steps.push({
+    kind: "top",
+    parts: fixedDen ? ["Læg ", delNavn(fixedDen), restWord] : ["Find brikker, der passer", restWord],
+    target: null,
+  });
 
   const naiveN = cat === "plus" ? fr.reduce((s, f) => s + f.n, 0) : fr[0].n - fr[1].n;
   const naiveD = fr.reduce((s, f) => s + f.d, 0);
@@ -154,101 +173,89 @@ function arithTask(cat, phase, i) {
   };
 
   const sol = fixedDen ? { n: (res.n * fixedDen) / res.d, d: fixedDen } : res.n === res.d ? { n: L, d: L } : res;
-  return { prompt, tokens, check, solution: { a: sol } };
+  return { prompt, tokens, check, solution: { a: sol }, steps };
 }
 
-// ---------- forlæng ----------
+// ---------- forlæng (altid til en kendt nævner) ----------
 const EXTEND_TARGETS = { 2: [4, 6, 8, 10, 12], 3: [6, 12], 4: [8, 12], 5: [10], 6: [12] };
+const BIG_EXTEND = [[2, 8], [2, 10], [2, 12], [3, 12], [4, 12], [2, 6]];
+const CIRCLE_CHAINS_UP = [[2, 4, 8], [2, 4, 12], [2, 6, 12], [3, 6, 12]];
 
-function extendSingle(f, L, missing = "n") {
+const topStep = (d, clearPrev = false, prevD = null) => ({
+  kind: "top",
+  clearPrev,
+  parts: clearPrev ? ["Tag ", delNavn(prevD), " af, og læg ", delNavn(d), " ovenpå"] : ["Læg ", delNavn(d), " ovenpå"],
+  target: null,
+});
+
+function extendSingle(f, L) {
   const k = L / f.d;
-  const tokens = missing === "n" ? [F(f), EQ, IN("a", { d: L })] : [F(f), EQ, IN("a", { n: f.n * k })];
-  const prompt =
-    missing === "n"
-      ? `Forlæng brøken, så nævneren bliver ${L}.`
-      : `Forlæng brøken, så tælleren bliver ${f.n * k}. Hvad bliver nævneren?`;
+  const tokens = [F(f), EQ, IN("a", { d: L })];
   const check = (vals) => {
     const a = readInput(tokens[2], vals);
     if (!a) return { ok: false, msg: "Skriv et tal i den tomme boks." };
-    if (a.d === 0) return { ok: false, msg: "Nævneren kan ikke være 0." };
-    if (equal(a, f)) return { ok: true, msg: `Rigtigt! Der er forlænget med ${k}.` };
-    if (missing === "n" && a.n === f.n) return { ok: false, msg: "Husk at gange tælleren med det samme tal som nævneren." };
-    if (missing === "d" && a.d === f.d) return { ok: false, msg: "Husk at gange nævneren med det samme tal som tælleren." };
-    return { ok: false, msg: "Ikke helt. Prøv igen." };
+    if (a.n * f.d === f.n * L) return { ok: true, msg: `Rigtigt! Der er forlænget med ${k}.` };
+    if (a.n === f.n) return { ok: false, msg: "Husk at gange tælleren med det samme tal som nævneren." };
+    return { ok: false, msg: `Ikke helt. Hvor mange ${delNavn(L)} dækker brøken?` };
   };
-  return { prompt, tokens, check, solution: { a: { n: f.n * k, d: L } } };
+  return {
+    prompt: `Forlæng brøken til ${delNavn(L)}. Læg brøken, og læg ${delNavn(L)} ovenpå.`,
+    tokens,
+    check,
+    solution: { a: { n: f.n * k, d: L } },
+    steps: [{ kind: "base", parts: ["Læg ", f], target: f }, topStep(L)],
+  };
 }
 
-function extendCommon(fr, promptText) {
-  const keys = ["a", "b", "c"];
-  const tokens = [];
-  fr.forEach((f, i) => {
-    if (i > 0) tokens.push(TXT(i === fr.length - 1 ? "og" : ","));
-    tokens.push(F(f), EQ, IN(keys[i]));
-  });
-  const L = lcmAll(fr.map((f) => f.d));
+function extendChain(f, d1, d2) {
+  const tokens = [F(f), EQ, IN("a", { d: d1 }), EQ, IN("b", { d: d2 })];
   const check = (vals) => {
-    const ins = inputsOf(tokens).map((t) => readInput(t, vals));
-    if (ins.some((x) => !x)) return { ok: false, msg: "Udfyld alle felterne." };
-    if (ins.some((x) => x.d === 0)) return { ok: false, msg: "En nævner kan ikke være 0." };
-    const wrong = ins.findIndex((x, i) => !equal(x, fr[i]));
-    if (wrong >= 0) return { ok: false, msg: `Brøk nr. ${wrong + 1} er ikke lige så stor som før. Prøv igen.` };
-    if (!ins.every((x) => x.d === ins[0].d)) return { ok: false, msg: "Brøkerne er rigtige, men de skal have samme nævner." };
-    if (ins[0].d === L) return { ok: true, msg: `Rigtigt! ${L} er den mindste fællesnævner.` };
-    return { ok: true, msg: `Rigtigt! Du kunne også have brugt ${L} som fællesnævner.` };
+    const a = readInput(tokens[2], vals);
+    const b = readInput(tokens[4], vals);
+    if (!a || !b) return { ok: false, msg: "Udfyld begge tomme bokse." };
+    const okA = a.n * f.d === f.n * d1;
+    const okB = b.n * f.d === f.n * d2;
+    if (okA && okB) return { ok: true, msg: "Rigtigt! Du har forlænget i to trin." };
+    if (!okA) return { ok: false, msg: "Den første brøk er ikke rigtig endnu." };
+    return { ok: false, msg: "Den første er rigtig. Den anden er ikke helt rigtig endnu." };
   };
-  const solution = {};
-  fr.forEach((f, i) => (solution[keys[i]] = { n: (f.n * L) / f.d, d: L }));
-  return { prompt: promptText, tokens, check, solution };
+  return {
+    prompt: `Forlæng i to trin: først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
+    tokens,
+    check,
+    solution: { a: { n: (f.n * d1) / f.d, d: d1 }, b: { n: (f.n * d2) / f.d, d: d2 } },
+    steps: [{ kind: "base", parts: ["Læg ", f], target: f }, topStep(d1), topStep(d2, true, d1)],
+  };
 }
 
 function extendTask(phase, i) {
   if (phase === 1) {
     const d = pick([2, 3, 4, 5, 6]);
-    return extendSingle(properReduced(d), pick(EXTEND_TARGETS[d]));
+    return extendSingle({ n: 1, d }, pick(EXTEND_TARGETS[d]));
   }
   if (phase === 2) {
-    const p = shuffle(pick(i < 2 ? DIV_PAIRS : CIRCLE_PAIRS));
-    return extendCommon(p.map((d) => properReduced(d)), "Forlæng brøkerne, så de får samme nævner.");
+    const d = pick([3, 4, 5, 6]);
+    return extendSingle(properReduced(d, 2), pick(EXTEND_TARGETS[d]));
   }
   if (phase === 3) {
-    if (i === 0) {
-      const d = pick([3, 4]);
-      return extendSingle(properReduced(d, 2), 12);
+    if (i < 2) {
+      const [d, L] = pick(BIG_EXTEND);
+      return extendSingle(properReduced(d, 2), L);
     }
-    if (i === 1) {
-      const d = pick([2, 3, 4, 5, 6]);
-      return extendSingle(properReduced(d, 2), pick(EXTEND_TARGETS[d]), "d");
-    }
-    if (i === 2) {
-      const p = shuffle(pick([[4, 6], [3, 4], [6, 8], [2, 3], [4, 10]].filter((q) => inCircle(lcmAll(q)))));
-      return extendCommon(p.map((d) => properReduced(d, 2)), "Forlæng brøkerne, så de får samme nævner.");
-    }
-    const t = shuffle(pick(CIRCLE_TRIPLES));
-    return extendCommon(
-      t.map((d) => properReduced(d, i === 4 ? 2 : 1)),
-      "Forlæng alle tre brøker, så de får samme nævner."
-    );
+    const [d, d1, d2] = pick(CIRCLE_CHAINS_UP);
+    return extendChain(properReduced(d, i === 4 ? 2 : 1), d1, d2);
   }
   // papir
-  if (i < 2) {
-    const d = pick([3, 4, 5, 6, 7, 8, 9]);
-    return extendSingle(properReduced(d, 2), d * rnd(3, 9));
-  }
-  if (i === 2) {
-    const d = pick([3, 4, 5, 6, 7, 8, 9]);
-    return extendSingle(properReduced(d, 2), d * rnd(3, 9), "d");
-  }
-  if (i === 3) {
-    const p = shuffle(pick(PAPER_PAIRS));
-    return extendCommon(p.map((d) => properReduced(d, 2)), "Forlæng brøkerne, så de får samme nævner.");
-  }
-  const t = shuffle(pick(PAPER_TRIPLES));
-  return extendCommon(t.map((d) => properReduced(d, 2)), "Forlæng alle tre brøker, så de får samme nævner.");
+  const d = pick([3, 4, 5, 6, 7, 8, 9]);
+  if (i < 3) return extendSingle(properReduced(d, 2), d * rnd(3, 9));
+  const d1 = d * rnd(2, 3);
+  return extendChain(properReduced(d, 2), d1, d1 * rnd(2, 4));
 }
 
-// ---------- forkort ----------
+// ---------- forkort (altid til en kendt nævner) ----------
 const SHRINK = { 2: [2, 3, 4, 5, 6], 3: [2, 4], 4: [2, 3], 5: [2], 6: [2] }; // nævner -> faktorer så d*k er i cirklen
+const BIG_SHRINK = [[2, 3], [2, 4], [2, 5], [2, 6], [3, 4], [4, 3]];
+const CIRCLE_CHAINS_DOWN = [[12, 6, 3], [12, 6, 2], [12, 4, 2], [8, 4, 2]];
 
 function shrinkGiven(base, k) {
   const big = { n: base.n * k, d: base.d * k };
@@ -257,117 +264,92 @@ function shrinkGiven(base, k) {
     const a = readInput(tokens[2], vals);
     if (!a) return { ok: false, msg: "Skriv et tal i den tomme boks." };
     if (a.n === base.n) return { ok: true, msg: `Rigtigt! Der er forkortet med ${k}.` };
-    return { ok: false, msg: "Ikke helt. Hvad har nævneren været divideret med? Gør det samme ved tælleren." };
+    if (a.n === big.n) return { ok: false, msg: "Husk at dividere tælleren med det samme tal som nævneren." };
+    return { ok: false, msg: `Ikke helt. Hvor mange ${delNavn(base.d)} dækker brøken?` };
   };
-  return { prompt: `Forkort brøken, så nævneren bliver ${base.d}.`, tokens, check, solution: { a: base } };
+  return {
+    prompt: `Forkort brøken til ${delNavn(base.d)}. Læg brøken, og læg ${delNavn(base.d)} ovenpå.`,
+    tokens,
+    check,
+    solution: { a: base },
+    steps: [{ kind: "base", parts: ["Læg ", big], target: big }, topStep(base.d)],
+  };
 }
 
-function shrinkMissingDen(base, k) {
-  const big = { n: base.n * k, d: base.d * k };
-  const tokens = [F(big), EQ, IN("a", { n: base.n })];
-  const check = (vals) => {
-    const a = readInput(tokens[2], vals);
-    if (!a) return { ok: false, msg: "Skriv et tal i den tomme boks." };
-    if (a.d === base.d) return { ok: true, msg: `Rigtigt! Der er forkortet med ${k}.` };
-    return { ok: false, msg: "Ikke helt. Hvad er tælleren divideret med? Gør det samme ved nævneren." };
-  };
-  return { prompt: `Forkort brøken, så tælleren bliver ${base.n}. Hvad bliver nævneren?`, tokens, check, solution: { a: base } };
-}
-
-function shrinkMost(base, k) {
-  const big = { n: base.n * k, d: base.d * k };
-  const tokens = [F(big), EQ, IN("a")];
-  const check = (vals) => {
-    const a = readInput(tokens[2], vals);
-    if (!a) return { ok: false, msg: "Udfyld både tæller og nævner." };
-    if (a.d === 0) return { ok: false, msg: "Nævneren kan ikke være 0." };
-    if (!equal(a, big)) return { ok: false, msg: "Brøken er ikke lige så stor som før. Prøv igen." };
-    if (a.n === big.n && a.d === big.d) return { ok: false, msg: "Det er den samme brøk. Prøv at dividere tæller og nævner med det samme tal." };
-    if (!isReduced(a)) return { ok: false, msg: "Godt på vej! Den er lige stor, men den kan forkortes endnu mere." };
-    return { ok: true, msg: `Rigtigt! Der er forkortet med ${k} i alt.` };
-  };
-  return { prompt: "Forkort brøken mest muligt.", tokens, check, solution: { a: base } };
-}
-
-function shrinkChain() {
-  const [L, d1, d2] = pick([[12, 6, 3], [12, 6, 2], [12, 4, 2], [8, 4, 2], [12, 6, 3]]);
-  const base = properReduced(d2);
+function shrinkChain(base, d1, L) {
+  const d2 = base.d;
   const big = { n: (base.n * L) / d2, d: L };
   const tokens = [F(big), EQ, IN("a", { d: d1 }), EQ, IN("b", { d: d2 })];
   const check = (vals) => {
     const a = readInput(tokens[2], vals);
     const b = readInput(tokens[4], vals);
     if (!a || !b) return { ok: false, msg: "Udfyld begge tomme bokse." };
-    if (!equal(a, big)) return { ok: false, msg: "Den første brøk er ikke rigtig endnu." };
-    if (!equal(b, big)) return { ok: false, msg: "Den første er rigtig! Den anden er ikke helt rigtig endnu." };
-    return { ok: true, msg: "Rigtigt! Du har forkortet i to trin." };
+    const okA = equal(a, big);
+    const okB = equal(b, big);
+    if (okA && okB) return { ok: true, msg: "Rigtigt! Du har forkortet i to trin." };
+    if (!okA) return { ok: false, msg: "Den første brøk er ikke rigtig endnu." };
+    return { ok: false, msg: "Den første er rigtig. Den anden er ikke helt rigtig endnu." };
   };
   return {
-    prompt: "Forkort i to trin.",
+    prompt: `Forkort i to trin: først til ${delNavn(d1)}, så til ${delNavn(d2)}.`,
     tokens,
     check,
     solution: { a: { n: (base.n * d1) / d2, d: d1 }, b: base },
+    steps: [{ kind: "base", parts: ["Læg ", big], target: big }, topStep(d1), topStep(d2, true, d1)],
   };
 }
 
 function shrinkTask(phase, i) {
-  const circleBase = (kFilter = () => true, minN = 1) => {
-    for (let t = 0; t < 200; t++) {
-      const d = pick([2, 3, 4, 5, 6]);
-      const ks = SHRINK[d].filter(kFilter);
-      if (!ks.length) continue;
-      return { base: properReduced(d, minN), k: pick(ks) };
-    }
-    return { base: { n: 1, d: 2 }, k: 2 };
-  };
   if (phase === 1) {
-    const { base, k } = circleBase();
-    return shrinkGiven(base, k);
+    const d = pick([2, 3, 4, 5, 6]);
+    return shrinkGiven({ n: 1, d }, pick(SHRINK[d]));
   }
   if (phase === 2) {
-    const { base, k } = circleBase();
-    return shrinkMost(base, k);
+    const d = pick([3, 4, 5, 6]);
+    return shrinkGiven(properReduced(d, 2), pick(SHRINK[d]));
   }
   if (phase === 3) {
-    if (i === 0) { const { base, k } = circleBase((k) => k === 2, 2); return shrinkMost(base, k); }
-    if (i === 1) { const { base, k } = circleBase((k) => k === 3); return shrinkMost(base, k); }
-    if (i === 2) { const { base, k } = circleBase((k) => k >= 3); return shrinkMissingDen(base, k); }
-    if (i === 3) { const { base, k } = circleBase((k) => k === 4); return shrinkMost(base, k); }
-    return shrinkChain();
+    if (i < 2) {
+      const [d, k] = pick(BIG_SHRINK);
+      return shrinkGiven(properReduced(d, 2), k);
+    }
+    if (i === 4) return shrinkChain(properReduced(3, 2), 6, 12);
+    const [L, d1, d2] = pick(CIRCLE_CHAINS_DOWN);
+    return shrinkChain(properReduced(d2), d1, L);
   }
   // papir
   const d = pick([3, 4, 5, 6, 7, 8, 9]);
-  const base = properReduced(d, 2);
-  if (i === 3) return shrinkGiven(base, rnd(3, 8));
-  return shrinkMost(base, i === 4 ? rnd(6, 12) : rnd(3, 8));
+  if (i < 3) return shrinkGiven(properReduced(d, 2), rnd(3, 8));
+  const d1 = d * rnd(2, 3);
+  return shrinkChain(properReduced(d, 2), d1, d1 * rnd(2, 3));
 }
 
 // ---------- samlet ----------
 export const CATEGORIES = {
   forlaeng: {
     navn: "Forlæng",
-    farve: "#1fa84a",
+    farve: "#2e7d4f",
     eksempel: "1/3 = 4/12",
-    faser: ["Nævneren er givet", "Find selv en fælles nævner", "Sværere", "Papir – uden cirkel"],
+    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – uden cirkel"],
     gen: extendTask,
   },
   forkort: {
     navn: "Forkort",
-    farve: "#6c2fae",
+    farve: "#5b3f9c",
     eksempel: "8/12 = 2/3",
-    faser: ["Nævneren er givet", "Forkort mest muligt", "Sværere", "Papir – uden cirkel"],
+    faser: ["Tæller 1", "Tæller større end 1", "Større spring og to trin", "Papir – uden cirkel"],
     gen: shrinkTask,
   },
   plus: {
     navn: "Plus",
-    farve: "#f37a1f",
+    farve: "#c4621c",
     eksempel: "1/3 + 1/4",
     faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – uden cirkel"],
     gen: (phase, i) => arithTask("plus", phase, i),
   },
   minus: {
     navn: "Minus",
-    farve: "#e3262e",
+    farve: "#b23a30",
     eksempel: "3/4 − 1/3",
     faser: ["Fællesnævneren er givet", "Find selv fællesnævneren", "Sværere", "Papir – uden cirkel"],
     gen: (phase, i) => arithTask("minus", phase, i),
