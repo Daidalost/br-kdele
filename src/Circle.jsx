@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { PIECES, PIECE, UNITS, computePlacement, shade } from "./pieces.js";
+import { PIECES, EXTRA_PIECES, PIECE, UNITS, computePlacement, shade, insideOf, overlapsWith } from "./pieces.js";
 import { delNavn } from "./fractions.js";
 
 const VB = 360;
@@ -176,13 +176,6 @@ const renderParts = (parts) =>
 
 
 /* ---------- beskeder ved mærkelig lægning ---------- */
-const cells = (p) => Array.from({ length: UNITS / p.den }, (_, i) => (p.start + i) % UNITS);
-const occOf = (list) => {
-  const o = new Array(UNITS).fill(false);
-  list.forEach((p) => cells(p).forEach((c) => (o[c] = true)));
-  return o;
-};
-
 function warnFor(p, all, ctx) {
   if (!ctx) return null;
   const base = all.filter((x) => x.layer === "base");
@@ -191,26 +184,23 @@ function warnFor(p, all, ctx) {
   const B = units(base);
   const M = units(minus);
   const bT = fracUnits(ctx.base);
-  const oB = occOf(base);
-  const oM = occOf(minus);
-  const mine = cells(p);
 
   if (p.layer === "base") {
     if (B > bT) return ["Der skal kun ligge ", ...ctx.baseParts, " i bunden – nu er der for meget."];
     return null;
   }
   if (p.layer === "minus") {
-    if (mine.some((c) => !oB[c])) return ["Minusbrøken skal ligge oven på den første brøk – ikke udenfor."];
+    if (!insideOf(p, base)) return ["Minusbrøken skal ligge oven på den første brøk – ikke udenfor."];
     if (B < bT) return ["Læg først hele ", ...ctx.baseParts, ", og læg så minusbrøken ovenpå."];
     if (M > fracUnits(ctx.minus)) return ["Der skal kun trækkes ", ctx.minus, " fra."];
     return null;
   }
   // brik ovenpå
-  if (mine.some((c) => !oB[c])) return ["Brikkerne ovenpå skal ligge inden for brikkerne i bunden – den her stikker udenfor."];
+  if (!insideOf(p, base)) return ["Brikkerne ovenpå skal ligge inden for brikkerne i bunden – den her stikker udenfor."];
   if (ctx.kind === "plus" && B < bT)
     return ["Plusbrøken skal ligge ved siden af – ikke ovenpå. Læg først ", ...ctx.baseParts, " ved siden af hinanden."];
   if (ctx.kind !== "plus" && B < bT) return ["Læg først hele ", ...ctx.baseParts, ", og læg så brikkerne ovenpå."];
-  if (mine.some((c) => oM[c])) return ["Den del er trukket fra. Læg brikkerne på det, der er tilbage."];
+  if (overlapsWith(p, minus)) return ["Den del er trukket fra. Læg brikkerne på det, der er tilbage."];
   if (ctx.overDens && !ctx.overDens.includes(p.den))
     return ctx.overDens.length === 1
       ? [`Opgaven siger, at du skal lægge ${delNavn(ctx.overDens[0])} ovenpå.`]
@@ -436,6 +426,20 @@ export default function Circle({ ctx = null }) {
         ))}
       </div>
 
+      {!ctx && (
+        <div className="tray-extra">
+          <span className="tray-extra-label">Ekstra brikker – findes ikke i sættet</span>
+          <div className="tray tray-small">
+            {EXTRA_PIECES.map((p) => (
+              <button key={p.den} className="tray-item" onPointerDown={(e) => begin(p.den, e)} aria-label={`1/${p.den}`}>
+                <TrayPiece den={p.den} r={24} box={60} stack={2} />
+                <span className="tray-label">1/{p.den}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="workspace-foot">
         <span className="small-hint">
           {ctx?.minus
@@ -453,8 +457,9 @@ export default function Circle({ ctx = null }) {
 }
 
 export function HeroCircle({ size = 120 }) {
-  const parts = [{ den: 3, start: 0 }, { den: 4, start: 40 }];
-  for (let k = 0; k < 5; k++) parts.push({ den: 12, start: 70 + k * 10 });
+  const k120 = UNITS / 120;
+  const parts = [{ den: 3, start: 0 }, { den: 4, start: 40 * k120 }];
+  for (let k = 0; k < 5; k++) parts.push({ den: 12, start: (70 + k * 10) * k120 });
   return (
     <svg width={size} height={size} viewBox={`-6 -6 ${VB + 12} ${VB + 20}`} className="hero-circle">
       {parts.map((p, i) => (

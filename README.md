@@ -14,6 +14,8 @@ Interaktiv brøkcirkel til 6. klasse, bygget over det fysiske brøkcirkel-sæt (
   - brikker lagt på den del, der er trukket fra
   - forkert slags brikker ovenpå (når nævneren er givet) eller flere slags på én gang
 - "Ryd cirklen" tømmer cirklen. Den ryddes også ved ny opgave.
+- Kun i frit værksted: ekstra brikker, der ikke findes i sættet (7-, 9-, 11- og 13-20-dele).
+- Vinkler regnes eksakt i heltal (cirklen er delt i 232.792.560 enheder = mindste fælles multiplum af 1-20).
 
 ## Opgaver
 Fire kategorier. Klik på en kategori for at vælge en delsektion (5 opgaver), alle 20 opgaver eller udfordringen.
